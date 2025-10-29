@@ -1,0 +1,27 @@
+{
+    "Markers": [
+        {
+            "deleted": false,
+            "endDatetime": "2025-10-28T19:15:08.069331+01:00",
+            "extras": {
+            },
+            "index": 1,
+            "label": "Marker_07",
+            "originalEndDatetime": "2025-10-28T19:15:08.066000+01:00",
+            "originalStartDatetime": "2025-10-28T19:15:07.328000+01:00",
+            "port": "Software",
+            "startDatetime": "2025-10-28T19:15:07.327043+01:00",
+            "type": "interval",
+            "uuid": "86181f61-aaed-4f8b-ac6a-7545cf377d57",
+            "value": "07"
+        }
+    ],
+    "connectionType": "bluetooth",
+    "exportApp": "com.frads01.cortex-app-noraw",
+    "exportTime": "2025-10-28T19:15:47.493+01:00",
+    "headsetType": "MN8",
+    "mappings": null,
+    "montageType": "UNKNOWN",
+    "recordId": "3f45ca73-c01c-442d-9e13-f4ccc26039b6",
+    "user": "frads01"
+}

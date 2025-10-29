@@ -1,0 +1,3 @@
+[submodule "Assets/Plugins/XCharts"]
+	path = Assets/Plugins/XCharts
+	url = https://github.com/XCharts-Team/XCharts.git

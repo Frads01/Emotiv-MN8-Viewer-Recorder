@@ -1,0 +1,10 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
+    <metadata>
+        <id>Plotly</id>
+        <version>1.5.1</version>
+        <authors>Sam Macpherson</authors>
+        <requireLicenseAcceptance>false</requireLicenseAcceptance>
+        <description>A high-level, declarative charting library. plotly.js ships with 20 chart types, including 3D charts, statistical graphs, and SVG maps.</description>
+    </metadata>
+</package>

@@ -25,38 +25,51 @@ public class RecorderManager : MonoBehaviour
     private bool _isEmotivUnityItfInitialized;
     EmotivUnityItf _eItf = EmotivUnityItf.Instance;
     DataStreamManager _dataStreamManager = DataStreamManager.Instance;
+    
+    private const float EEGSamplingRate = 128f;
+    private const float MotionSamplingRate = 6.4f;
+    private const float MetricsSamplingRate = 2f;
+    private const float PowerSamplingRate = 8f;
+    
+    private const int EEGChartRefreshRate = 25; //in ms
 
-    // EEG Buffer
-    private const int EEGSamplingRate = 128;
-    private List<Dictionary<string, double[]>> _eegBuffer = new List<Dictionary<string, double[]>>();
-    private object _eegBufferLock = new object();
+    private Dictionary<string, object> _lastEegObj;
+    private Dictionary<string, object> _lastMotionObj = new Dictionary<string, object>();
+    private Dictionary<string, object> _lastMetricsObj = new Dictionary<string, object>();
+    private Dictionary<string, object> _lastPowerObj = new Dictionary<string, object>();
+    
+    private readonly object _lastObjLock = new object();
 
     private float _elapsedTime;
     private bool _isDataStreamOpen = false;
+    private bool _isDeviceInfoStreamOpen = false;
     private readonly Dictionary<string, double[]> _dataDict = new Dictionary<string, double[]>();
-    private const int MaxChartSamples = 50;
+    private const int MaxChartSamples = 128 * 2;
     
-    //CQ and EG
-    private float _lastCqEqUpdateTime = 0f;
-    private const float CqEqUpdateInterval = 1f;
-    
-    //BP
-    private float _lastBpUpdateTime = 0f;
-    private const float BpUpdateInterval = 0.125f;
+    //CQ and EQ
+    private float _lastDevInfoUpdateTime = 0f;
+    private const float DevInfoUpdateInterval = 1f;
+    private int _lastBattery;
+    private int _lastCqOverall;
+    private int _lastCqT7;
+    private int _lastCqT8;
+    private int _lastEqT7;
+    private int _lastEqT8;
+    private int _lastEqOverall;
 
     // Multithread
-    private Thread _dataCollectionThread;
-    private Thread _chartUpdateThread;
-    private Thread _jsonSaveThread;
-    
-    private ConcurrentQueue<DataPacket> _dataQueue = new ConcurrentQueue<DataPacket>();
-    private ConcurrentQueue<ChartUpdatePacket> _chartQueue = new ConcurrentQueue<ChartUpdatePacket>();
-    private ConcurrentQueue<JsonDataPacket> _jsonQueue = new ConcurrentQueue<JsonDataPacket>();
-    
     private volatile bool _threadsRunning = false;
-    private object _dataLock = new object();
     private DateTime _lastDataReceived;
     private const float DataTimeoutSeconds = 1f;
+
+    // Queue for main thread updates
+    private ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
+    
+    // File write locks
+    private readonly object _eegFileLock = new object();
+    private readonly object _motionFileLock = new object();
+    private readonly object _metricsFileLock = new object();
+    private readonly object _powerFileLock = new object();
 
     private string dataNoBufFilePath;
 
@@ -81,32 +94,11 @@ public class RecorderManager : MonoBehaviour
     [SerializeField] public TextMeshProUGUI EEGT8QText;
     [SerializeField] public Text MessageLog;
     
-    #endregion
-
-    #region Data Structures
-    private class DataPacket
-    {
-        public float Timestamp;
-        public Dictionary<string, double[]> EEGData;
-        public Dictionary<string, double[]> MotionData;
-        public Dictionary<string, double> PMData;
-        public Dictionary<string, double> BPData;
-        public Dictionary<string, double> CQData;
-        public Dictionary<string, double> EQData;
-    }
-
-    private class ChartUpdatePacket
-    {
-        public string ChartType;
-        public float Timestamp;
-        public Dictionary<int, double[]> SeriesData;
-    }
-
-    private class JsonDataPacket
-    {
-        public float Timestamp;
-        public Dictionary<string, object> Data;
-    }
+    // Event handlers
+    private EventHandler<ArrayList> _eegHandler;
+    private EventHandler<ArrayList> _motionHandler;
+    private EventHandler<ArrayList> _metricsHandler;
+    private EventHandler<ArrayList> _powerHandler;
     #endregion
 
     #region Unity Lifecycle
@@ -142,568 +134,323 @@ public class RecorderManager : MonoBehaviour
         _isEmotivUnityItfInitialized = true;
         InitCharts();
         _lastDataReceived = DateTime.Now;
-        Time.fixedDeltaTime = 1f / 128f;
-
-        if (!AppConfig.IsDataBufferUsing)
-        {
-            dataNoBufFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "data_nobuf.json");
-            try
-            {
-                if (File.Exists(dataNoBufFilePath) && new FileInfo(dataNoBufFilePath).Length > 0)
-                    File.Delete(dataNoBufFilePath);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError("Error clearing EEG JSON file: " + ex.Message);
-            }
-        }
+        //Time.fixedDeltaTime = 1f / 50f;
+        
+        _dataStreamManager.DevDataReceived += OnDevDataReceived;
+        _dataStreamManager.EQDataReceived += OnEQDataReceived;
+        
+        // Initialize event handlers
+        InitializeEventHandlers();
     }
 
     void FixedUpdate()
     {
         _elapsedTime += Time.deltaTime;
-
         CheckButtonsInteractable();
         MessageLog.text = _eItf.MessageLog;
 
-        if (!AppConfig.IsDataBufferUsing || !_isDataStreamOpen)
+        // Process main thread actions
+        while (_mainThreadActions.TryDequeue(out Action action))
         {
-            _dataStreamManager.BandPowerDataReceived += OnDataReceived;
-            //_dataStreamManager.EEGDataReceived += OnDataReceived;
-            //_dataStreamManager.MotionDataReceived += OnDataReceived;
-            //_dataStreamManager.PerfDataReceived += OnDataReceived;
-            
-            /*var jsonObject = new
+            try
             {
-                timestamp = _elapsedTime,
-                data = MessageLog.text
-            };
-            string json = JsonConvert.SerializeObject(jsonObject);
-            File.AppendAllText(dataNoBufFilePath, json + Environment.NewLine);*/
-            return;
-            
-            void OnDataReceived(object sender, ArrayList arrayList)
+                action?.Invoke();
+            }
+            catch (Exception ex)
             {
-                // Crea l'oggetto JSON con i dati dall'ArrayList
-                var jsonObject = new
-                {
-                    timestamp = _elapsedTime,
-                    type = sender,
-                    bandPowerData = arrayList  // ArrayList viene serializzato come array JSON
-                };
-    
-                // Serializza e appendi al file
-                string json = JsonConvert.SerializeObject(jsonObject);
-                File.AppendAllText(dataNoBufFilePath, json + Environment.NewLine);
+                Debug.LogError("Error executing main thread action: " + ex.Message);
             }
         }
-        
-        if ((DateTime.Now - _lastDataReceived).TotalSeconds > DataTimeoutSeconds)
+
+        if (Time.time - _lastDevInfoUpdateTime >= DevInfoUpdateInterval)
         {
-            Debug.LogWarning("No data received for " + DataTimeoutSeconds + " seconds. Exiting update.");
-            return;
-        }
+            _lastDevInfoUpdateTime = Time.time;
         
-        ProcessChartUpdates();
+            BatteryLvlText.text = _lastBattery.ToString("F0");
+            BatteryLvlText.color = GetStatusColor(_lastBattery);
+            CQText.text = _lastCqOverall.ToString("F0");
+            CQText.color = GetStatusColor(_lastCqOverall);
+            CQT7Text.text = _lastCqT7.ToString("F0");
+            CQT7Text.color = GetStatusColor(_lastCqT7);
+            CQT8Text.text = _lastCqT8.ToString("F0");
+            CQT8Text.color = GetStatusColor(_lastCqT8);
+        
+            EEGQText.text = _lastEqOverall.ToString("F0");
+            EEGQText.color = GetStatusColor(_lastEqOverall);
+            EEGT7QText.text = _lastEqT7.ToString("F0");
+            EEGT7QText.color = GetStatusColor(_lastEqT7);
+            EEGT8QText.text = _lastEqT8.ToString("F0");
+            EEGT8QText.color = GetStatusColor(_lastEqT8);
+        }
     }
 
     void OnApplicationQuit()
     {
         Debug.Log("Application ending after " + Time.time + " seconds");
+        UnsubscribeEventHandlers();
+        _dataStreamManager.DevDataReceived -= OnDevDataReceived;
+        _dataStreamManager.EQDataReceived -= OnEQDataReceived;
         StopAllThreads();
         if (_isEmotivUnityItfInitialized)
             _eItf.Stop();
     }
+    
+    void OnDevDataReceived(object sender, ArrayList e)
+    {
+        _lastBattery = Convert.ToInt32(e[6]);
+        _lastCqOverall = Convert.ToInt32(e[5]);
+        _lastCqT7 = Convert.ToInt32(e[3]) * 25;
+        _lastCqT8 = Convert.ToInt32(e[4]) * 25;
+    }
+
+    void OnEQDataReceived(object sender, ArrayList e)
+    {
+        _lastEqT7 = Convert.ToInt32(e[4]) * 25;
+        _lastEqT8 = Convert.ToInt32(e[5]) * 25;
+        _lastEqOverall = (_lastEqT7 + _lastEqT8)/2;
+    }
+    #endregion
+
+    #region Event Handler Management
+    private void InitializeEventHandlers()
+    {
+        _eegHandler = (sender, e) =>
+        {
+            var eegData = new Dictionary<string, object>
+            {
+                ["TIMESTAMP"] = e[0],
+                ["T7"] = e[3],
+                ["T8"] = e[4]
+            };
+
+            lock (_lastObjLock)
+            {
+                if (IsObjectEqualToLast(eegData, _lastEegObj)) return;
+                _lastEegObj = new Dictionary<string, object>(eegData);
+            }
+
+            if (eegData.ContainsKey("T7") && eegData.ContainsKey("T8"))
+            {
+                double t7 = Convert.ToDouble(eegData["T7"]);
+                double t8 = Convert.ToDouble(eegData["T8"]);
+                
+                // Queue chart update for main thread
+                _mainThreadActions.Enqueue(() =>
+                {
+                    EEG_Chart.AddData(0, t7);
+                    EEG_Chart.AddData(1, t8);
+                });
+                
+                SaveDataToJson(eegData, "eeg_data.json", _eegFileLock);
+            }
+        };
+
+        _motionHandler = (sender, e) =>
+        {
+            var motionData = new Dictionary<string, object>
+            {
+                ["TIMESTAMP"] = e[0],
+                ["Q0"] = e[3],
+                ["Q1"] = e[4],
+                ["Q2"] = e[5],
+                ["Q3"] = e[6]
+            };
+
+            lock (_lastObjLock)
+            {
+                if (IsObjectEqualToLast(motionData, _lastMotionObj)) return;
+                _lastMotionObj = new Dictionary<string, object>(motionData);
+            }
+
+            if (motionData.ContainsKey("Q0") && motionData.ContainsKey("Q1") &&
+                motionData.ContainsKey("Q2") && motionData.ContainsKey("Q3"))
+            {
+                double q0 = Convert.ToDouble(motionData["Q0"]);
+                double q1 = Convert.ToDouble(motionData["Q1"]);
+                double q2 = Convert.ToDouble(motionData["Q2"]);
+                double q3 = Convert.ToDouble(motionData["Q3"]);
+                
+                _mainThreadActions.Enqueue(() =>
+                {
+                    MOT_Chart.AddData(0, q0);
+                    MOT_Chart.AddData(1, q1);
+                    MOT_Chart.AddData(2, q2);
+                    MOT_Chart.AddData(3, q3);
+                });
+                
+                SaveDataToJson(motionData, "motion_data.json", _motionFileLock);
+            }
+        };
+
+        _metricsHandler = (sender, e) =>
+        {
+            var metricData = new Dictionary<string, object>
+            {
+                ["TIMESTAMP"] = e[0],
+                ["attention"] = e[2],
+                ["cognitiveStress"] = e[4]
+            };
+
+            lock (_lastObjLock)
+            {
+                if (IsObjectEqualToLast(metricData, _lastMetricsObj)) return;
+                _lastMetricsObj = new Dictionary<string, object>(metricData);
+            }
+
+            if (metricData.ContainsKey("attention") && metricData.ContainsKey("cognitiveStress"))
+            {
+                double attention = Convert.ToDouble(metricData["attention"]);
+                double cognitiveStress = Convert.ToDouble(metricData["cognitiveStress"]);
+                
+                _mainThreadActions.Enqueue(() =>
+                {
+                    PM_Chart.AddData(0, attention);
+                    PM_Chart.AddData(1, cognitiveStress);
+                });
+                
+                SaveDataToJson(metricData, "metrics_data.json", _metricsFileLock);
+            }
+        };
+
+        _powerHandler = (sender, e) =>
+        {
+            var powerData = new Dictionary<string, object>
+            {
+                ["TIMESTAMP"] = e[0],
+                ["T7_Theta"] = e[1], ["T7_Alpha"] = e[2],
+                ["T7_BetaL"] = e[3], ["T7_BetaH"] = e[4],
+                ["T7_Gamma"] = e[5], ["T8_Theta"] = e[6],
+                ["T8_Alpha"] = e[7], ["T8_BetaL"] = e[8],
+                ["T8_BetaH"] = e[9], ["T8_Gamma"] = e[10]
+            };
+
+            lock (_lastObjLock)
+            {
+                if (IsObjectEqualToLast(powerData, _lastPowerObj)) return;
+                _lastPowerObj = new Dictionary<string, object>(powerData);
+            }
+
+            if (powerData.ContainsKey("T7_Theta") && powerData.ContainsKey("T7_Alpha")
+                && powerData.ContainsKey("T7_BetaL") && powerData.ContainsKey("T7_BetaH")
+                && powerData.ContainsKey("T7_Gamma") && powerData.ContainsKey("T8_Theta")
+                && powerData.ContainsKey("T8_Alpha") && powerData.ContainsKey("T8_BetaL")
+                && powerData.ContainsKey("T8_BetaH") && powerData.ContainsKey("T8_Gamma"))
+            {
+                double t7Theta = Convert.ToDouble(powerData["T7_Theta"]);
+                double t7Alpha = Convert.ToDouble(powerData["T7_Alpha"]);
+                double t7BetaL = Convert.ToDouble(powerData["T7_BetaL"]);
+                double t7BetaH = Convert.ToDouble(powerData["T7_BetaH"]);
+                double t7Gamma = Convert.ToDouble(powerData["T7_Gamma"]);
+                double t8Theta = Convert.ToDouble(powerData["T8_Theta"]);
+                double t8Alpha = Convert.ToDouble(powerData["T8_Alpha"]);
+                double t8BetaL = Convert.ToDouble(powerData["T8_BetaL"]);
+                double t8BetaH = Convert.ToDouble(powerData["T8_BetaH"]);
+                double t8Gamma = Convert.ToDouble(powerData["T8_Gamma"]);
+                
+                _mainThreadActions.Enqueue(() =>
+                {
+                    T7BP_Chart.AddData(0, t7Theta);
+                    T7BP_Chart.AddData(1, t7Alpha);
+                    T7BP_Chart.AddData(2, t7BetaL);
+                    T7BP_Chart.AddData(3, t7BetaH);
+                    T7BP_Chart.AddData(4, t7Gamma);
+                    
+                    T8BP_Chart.AddData(0, t8Theta);
+                    T8BP_Chart.AddData(1, t8Alpha);
+                    T8BP_Chart.AddData(2, t8BetaL);
+                    T8BP_Chart.AddData(3, t8BetaH);
+                    T8BP_Chart.AddData(4, t8Gamma);
+                });
+                
+                SaveDataToJson(powerData, "power_data.json", _powerFileLock);
+            }
+        };
+    }
+
+    private void SubscribeEventHandlers()
+    {
+        _dataStreamManager.EEGDataReceived += _eegHandler;
+        _dataStreamManager.MotionDataReceived += _motionHandler;
+        _dataStreamManager.PerfDataReceived += _metricsHandler;
+        _dataStreamManager.BandPowerDataReceived += _powerHandler;
+    }
+
+    private void UnsubscribeEventHandlers()
+    {
+        _dataStreamManager.EEGDataReceived -= _eegHandler;
+        _dataStreamManager.MotionDataReceived -= _motionHandler;
+        _dataStreamManager.PerfDataReceived -= _metricsHandler;
+        _dataStreamManager.BandPowerDataReceived -= _powerHandler;
+    }
     #endregion
 
     #region Thread Management
-    private Thread _eegThread;
-    private Thread _motionThread;
-    private Thread _metricsThread;
-    private Thread _powerThread;
-
     private void StartAllThreads()
     {
         if (_threadsRunning) return;
 
         _threadsRunning = true;
         _lastDataReceived = DateTime.Now;
+        
+        // Subscribe to events
+        SubscribeEventHandlers();
 
-        _eegThread = new Thread(EEGWorker);
-        _eegThread.IsBackground = true;
-        _eegThread.Start();
-
-        _motionThread = new Thread(MotionWorker);
-        _motionThread.IsBackground = true;
-        _motionThread.Start();
-
-        _metricsThread = new Thread(MetricsWorker);
-        _metricsThread.IsBackground = true;
-        _metricsThread.Start();
-
-        _powerThread = new Thread(PowerWorker);
-        _powerThread.IsBackground = true;
-        _powerThread.Start();
-
-        Debug.Log("All threads started");
+        Debug.Log("Event handlers subscribed");
     }
 
     private void StopAllThreads()
     {
         _threadsRunning = false;
-
-        if (_eegThread != null && _eegThread.IsAlive)
-            _eegThread.Join(1000);
-
-        if (_motionThread != null && _motionThread.IsAlive)
-            _motionThread.Join(1000);
-
-        if (_metricsThread != null && _metricsThread.IsAlive)
-            _metricsThread.Join(1000);
-
-        if (_powerThread != null && _powerThread.IsAlive)
-            _powerThread.Join(1000);
-
-        Debug.Log("All threads stopped");
-    }
-    #endregion
-
-    #region Thread Workers
-    private void EEGWorker()
-    {
-        Debug.Log("EEG thread started");
-        string filePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "eeg_t7_t8_data.json");
-
-        try
-        {
-            if (File.Exists(filePath))
-                File.Delete(filePath);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError("Error clearing EEG JSON file: " + ex.Message);
-        }
-
-        while (_threadsRunning)
-        {
-            try
-            {
-                if (!AppConfig.IsDataBufferUsing)
-                {
-                    Thread.Sleep(10);
-                    continue;
-                }
-
-                int samples = _eItf.GetNumberEEGSamples();
-                if (samples <= 0)
-                {
-                    Thread.Sleep(5);
-                    continue;
-                }
-
-                var eegData = new Dictionary<string, double[]>();
-                foreach (var ele in _eItf.GetEEGChannels())
-                {
-                    string chanStr = ChannelStringList.ChannelToString(ele);
-                    eegData[chanStr] = _eItf.GetEEGData(ele);
-                }
-
-                if (eegData.ContainsKey("TIMESTAMP") && eegData["TIMESTAMP"].Length > 0)
-                {
-                    // Aggiorna buffer EEG
-                    lock (_eegBufferLock)
-                    {
-                        _eegBuffer.Add(eegData);
-                    }
-
-                    // Aggiorna grafico
-                    if (eegData.ContainsKey("T7") && eegData.ContainsKey("T8"))
-                    {
-                        var chartPacket = new ChartUpdatePacket
-                        {
-                            ChartType = "EEG",
-                            Timestamp = _elapsedTime,
-                            SeriesData = new Dictionary<int, double[]>
-                            {
-                                { 0, eegData["T7"] },
-                                { 1, eegData["T8"] }
-                            }
-                        };
-                        _chartQueue.Enqueue(chartPacket);
-                    }
-
-                    // Salva JSON
-                    var jsonObject = new
-                    {
-                        timestamp = _elapsedTime,
-                        data = eegData
-                    };
-                    string json = JsonConvert.SerializeObject(jsonObject);
-                    File.AppendAllText(filePath, json + Environment.NewLine);
-
-                    _lastDataReceived = DateTime.Now;
-                }
-
-                Thread.Sleep(5);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError("EEG worker error: " + ex.Message);
-            }
-        }
-
-        Debug.Log("EEG thread stopped");
-    }
-
-    private void MotionWorker()
-    {
-        Debug.Log("Motion thread started");
-        string filePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "motion_data.json");
-
-        try
-        {
-            if (File.Exists(filePath))
-                File.Delete(filePath);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError("Error clearing Motion JSON file: " + ex.Message);
-        }
-
-        while (_threadsRunning)
-        {
-            try
-            {
-                if (!AppConfig.IsDataBufferUsing)
-                {
-                    Thread.Sleep(10);
-                    continue;
-                }
-
-                int samples = _eItf.GetNumberMotionSamples();
-                if (samples <= 0)
-                {
-                    Thread.Sleep(5);
-                    continue;
-                }
-
-                var motionData = new Dictionary<string, double[]>
-                {
-                    ["TIMESTAMP"] = _eItf.GetMotionData(Channel_t.CHAN_TIME_SYSTEM),
-                    ["Q0"] = _eItf.GetMotionData(Channel_t.CHAN_Q0),
-                    ["Q1"] = _eItf.GetMotionData(Channel_t.CHAN_Q1),
-                    ["Q2"] = _eItf.GetMotionData(Channel_t.CHAN_Q2),
-                    ["Q3"] = _eItf.GetMotionData(Channel_t.CHAN_Q3)
-                };
-
-                // Aggiorna grafico
-                var chartPacket = new ChartUpdatePacket
-                {
-                    ChartType = "MOT",
-                    Timestamp = _elapsedTime,
-                    SeriesData = new Dictionary<int, double[]>
-                    {
-                        { 0, motionData["Q0"] },
-                        { 1, motionData["Q1"] },
-                        { 2, motionData["Q2"] },
-                        { 3, motionData["Q3"] }
-                    }
-                };
-                _chartQueue.Enqueue(chartPacket);
-
-                // Salva JSON
-                var jsonObject = new
-                {
-                    timestamp = _elapsedTime,
-                    data = motionData
-                };
-                string json = JsonConvert.SerializeObject(jsonObject);
-                File.AppendAllText(filePath, json + Environment.NewLine);
-
-                _lastDataReceived = DateTime.Now;
-                Thread.Sleep(5);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError("Motion worker error: " + ex.Message);
-            }
-        }
-
-        Debug.Log("Motion thread stopped");
-    }
-
-    private void MetricsWorker()
-    {
-        Debug.Log("Metrics thread started");
-        string filePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "performance_metrics_data.json");
-
-        try
-        {
-            if (File.Exists(filePath))
-                File.Delete(filePath);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError("Error clearing PM JSON file: " + ex.Message);
-        }
-
-        while (_threadsRunning)
-        {
-            try
-            {
-                if (!AppConfig.IsDataBufferUsing)
-                {
-                    Thread.Sleep(10);
-                    continue;
-                }
-
-                int samples = _eItf.GetNumberPMSamples();
-                if (samples <= 0)
-                {
-                    Thread.Sleep(5);
-                    continue;
-                }
-
-                var pmLists = _eItf.GetPMLists();
-                if (pmLists.Count <= 2)
-                {
-                    Thread.Sleep(5);
-                    continue;
-                }
-
-                var pmData = new Dictionary<string, double>
-                {
-                    ["TIMESTAMP"] = _eItf.GetPMData(pmLists[0]),
-                    ["Attention"] = _eItf.GetPMData(pmLists[1]),
-                    ["CognitiveStress"] = _eItf.GetPMData(pmLists[2])
-                };
-
-                // Aggiorna grafico
-                var chartPacket = new ChartUpdatePacket
-                {
-                    ChartType = "PM",
-                    Timestamp = _elapsedTime,
-                    SeriesData = new Dictionary<int, double[]>
-                    {
-                        { 0, new[] { pmData["Attention"] } },
-                        { 1, new[] { pmData["CognitiveStress"] } }
-                    }
-                };
-                _chartQueue.Enqueue(chartPacket);
-
-                // Salva JSON
-                var jsonObject = new
-                {
-                    timestamp = _elapsedTime,
-                    data = pmData
-                };
-                string json = JsonConvert.SerializeObject(jsonObject);
-                File.AppendAllText(filePath, json + Environment.NewLine);
-
-                _lastDataReceived = DateTime.Now;
-                Thread.Sleep(5);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError("Metrics worker error: " + ex.Message);
-            }
-        }
-
-        Debug.Log("Metrics thread stopped");
-    }
-
-    private void PowerWorker()
-    {
-        Debug.Log("Power thread started");
-        string filePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "band_power_data.json");
-
-        try
-        {
-            if (File.Exists(filePath))
-                File.Delete(filePath);
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError("Error clearing BP JSON file: " + ex.Message);
-        }
-
-        while (_threadsRunning)
-        {
-            try
-            {
-                if (!AppConfig.IsDataBufferUsing)
-                {
-                    Thread.Sleep(10);
-                    continue;
-                }
-
-                int samples = _eItf.GetNumberPowerBandSamples();
-                if (samples <= 0)
-                {
-                    Thread.Sleep(5);
-                    continue;
-                }
-
-                // Verifica se è passato abbastanza tempo (8Hz)
-                if (_elapsedTime - _lastBpUpdateTime < BpUpdateInterval)
-                {
-                    Thread.Sleep(5);
-                    continue;
-                }
-
-                var bpData = new Dictionary<string, double>
-                {
-                    ["TIMESTAMP"] = _eItf.GetBandPower(Channel_t.CHAN_TIME_SYSTEM, BandPowerType.Thetal),
-                    ["T7_Theta"] = _eItf.GetBandPower(Channel_t.CHAN_T7, BandPowerType.Thetal),
-                    ["T7_Alpha"] = _eItf.GetBandPower(Channel_t.CHAN_T7, BandPowerType.Alpha),
-                    ["T7_BetaL"] = _eItf.GetBandPower(Channel_t.CHAN_T7, BandPowerType.BetalL),
-                    ["T7_BetaH"] = _eItf.GetBandPower(Channel_t.CHAN_T7, BandPowerType.BetalH),
-                    ["T7_Gamma"] = _eItf.GetBandPower(Channel_t.CHAN_T7, BandPowerType.Gamma),
-                    ["T8_Theta"] = _eItf.GetBandPower(Channel_t.CHAN_T8, BandPowerType.Thetal),
-                    ["T8_Alpha"] = _eItf.GetBandPower(Channel_t.CHAN_T8, BandPowerType.Alpha),
-                    ["T8_BetaL"] = _eItf.GetBandPower(Channel_t.CHAN_T8, BandPowerType.BetalL),
-                    ["T8_BetaH"] = _eItf.GetBandPower(Channel_t.CHAN_T8, BandPowerType.BetalH),
-                    ["T8_Gamma"] = _eItf.GetBandPower(Channel_t.CHAN_T8, BandPowerType.Gamma)
-                };
-
-                _lastBpUpdateTime = _elapsedTime;
-
-                // Aggiorna grafici
-                var t7ChartPacket = new ChartUpdatePacket
-                {
-                    ChartType = "T7BP",
-                    Timestamp = _elapsedTime,
-                    SeriesData = new Dictionary<int, double[]>
-                    {
-                        { 0, new[] { bpData["T7_Theta"] } },
-                        { 1, new[] { bpData["T7_Alpha"] } },
-                        { 2, new[] { bpData["T7_BetaL"] } },
-                        { 3, new[] { bpData["T7_BetaH"] } },
-                        { 4, new[] { bpData["T7_Gamma"] } }
-                    }
-                };
-                _chartQueue.Enqueue(t7ChartPacket);
-
-                var t8ChartPacket = new ChartUpdatePacket
-                {
-                    ChartType = "T8BP",
-                    Timestamp = _elapsedTime,
-                    SeriesData = new Dictionary<int, double[]>
-                    {
-                        { 0, new[] { bpData["T8_Theta"] } },
-                        { 1, new[] { bpData["T8_Alpha"] } },
-                        { 2, new[] { bpData["T8_BetaL"] } },
-                        { 3, new[] { bpData["T8_BetaH"] } },
-                        { 4, new[] { bpData["T8_Gamma"] } }
-                    }
-                };
-                _chartQueue.Enqueue(t8ChartPacket);
-
-                // Salva JSON
-                var jsonObject = new
-                {
-                    timestamp = _elapsedTime,
-                    data = bpData
-                };
-                string json = JsonConvert.SerializeObject(jsonObject);
-                File.AppendAllText(filePath, json + Environment.NewLine);
-
-                _lastDataReceived = DateTime.Now;
-                Thread.Sleep(5);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError("Power worker error: " + ex.Message);
-            }
-        }
-
-        Debug.Log("Power thread stopped");
-    }
-    
-    private void ProcessChartUpdates()
-    {
-        // Aggiorna grafici dalla coda
-        int processedCount = 0;
-        while (_chartQueue.TryDequeue(out ChartUpdatePacket packet) && processedCount < 10)
-        {
-            switch (packet.ChartType)
-            {
-                case "EEG":
-                    foreach (var kvp in packet.SeriesData)
-                        EEG_Chart.AddData(kvp.Key, kvp.Value);
-                    break;
-                case "MOT":
-                    foreach (var kvp in packet.SeriesData)
-                        MOT_Chart.AddData(kvp.Key, kvp.Value);
-                    break;
-                case "PM":
-                    foreach (var kvp in packet.SeriesData)
-                        PM_Chart.AddData(kvp.Key, kvp.Value);
-                    break;
-                case "T7BP":
-                    foreach (var kvp in packet.SeriesData)
-                        T7BP_Chart.AddData(kvp.Key, kvp.Value);
-                    break;
-                case "T8BP":
-                    foreach (var kvp in packet.SeriesData)
-                        T8BP_Chart.AddData(kvp.Key, kvp.Value);
-                    break;
-            }
-            processedCount++;
-        }
-
-        // Gestisci Contact Quality e EEG Quality nel thread principale
-        if (_elapsedTime - _lastCqEqUpdateTime >= CqEqUpdateInterval)
-        {
-            _lastCqEqUpdateTime = _elapsedTime;
         
-            try
-            {
-                if (_eItf.GetNumberCQSamples() > 0)
-                {
-                    double battery = _eItf.GetContactQuality(Channel_t.CHAN_BATTERY_PERCENT);
-                    double cqOverall = _eItf.GetContactQuality(Channel_t.CHAN_CQ_OVERALL);
-                    double cqT7 = _eItf.GetContactQuality(Channel_t.CHAN_T7) * 25;
-                    double cqT8 = _eItf.GetContactQuality(Channel_t.CHAN_T8) * 25;
+        // Unsubscribe from events
+        UnsubscribeEventHandlers();
 
-                    BatteryLvlText.text = ((int)battery).ToString();
-                    BatteryLvlText.color = GetStatusColor(battery);
-
-                    CQText.text = ((int)cqOverall).ToString();
-                    CQText.color = GetStatusColor(cqOverall);
-
-                    CQT7Text.text = ((int)cqT7).ToString();
-                    CQT7Text.color = GetStatusColor(cqT7);
-
-                    CQT8Text.text = ((int)cqT8).ToString();
-                    CQT8Text.color = GetStatusColor(cqT8);
-                }
-
-                if (_eItf.GetNumberEQSamples() > 0)
-                {
-                    double eqT7 = _eItf.GetEQ(Channel_t.CHAN_T7) * 25;
-                    double eqT8 = _eItf.GetEQ(Channel_t.CHAN_T8) * 25;
-                    double eqOverall = (eqT7 + eqT8) / 2.0;
-
-                    EEGQText.text = ((int)eqOverall).ToString();
-                    EEGQText.color = GetStatusColor(eqOverall);
-
-                    EEGT7QText.text = ((int)eqT7).ToString();
-                    EEGT7QText.color = GetStatusColor(eqT7);
-
-                    EEGT8QText.text = ((int)eqT8).ToString();
-                    EEGT8QText.color = GetStatusColor(eqT8);
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError("CQ/EQ update error: " + ex.Message);
-            }
-        }
+        Debug.Log("Event handlers unsubscribed");
     }
     #endregion
     
-    #region Existing Methods
+    #region Internal Methods
+    
+    private bool IsObjectEqualToLast(Dictionary<string, object> data, Dictionary<string, object> lastData)
+    {
+        if (lastData == null || lastData.Count != data.Count)
+            return false;
+
+        foreach (var kvp in data)
+        {
+            if (!lastData.TryGetValue(kvp.Key, out var value) || !Equals(value, kvp.Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+    
+    private void SaveDataToJson(Dictionary<string, object> dataObj, string fileName, object fileLock)
+    {
+        var filePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), fileName);
+
+        try 
+        {
+            lock (fileLock)
+            {
+                var jsonObject = new
+                {
+                    timestamp = _elapsedTime,
+                    data = dataObj
+                };
+                string json = JsonConvert.SerializeObject(jsonObject);
+                File.AppendAllText(filePath, json + Environment.NewLine);
+            }
+
+            _lastDataReceived = DateTime.Now;
+        } 
+        catch (Exception ex) 
+        {
+            Debug.LogError($"Error saving to {fileName}: " + ex.Message);
+        }
+    }
 
     private void ClearCharts()
     {
@@ -800,6 +547,7 @@ public class RecorderManager : MonoBehaviour
         if (!_eItf.IsSessionCreated)
         {
             EmotivUnityItf.Instance.StartDataStream(new List<string> { "eq", "dev" }, HeadsetId.text);
+            _isDeviceInfoStreamOpen = true;
         }
         else
         {
@@ -825,7 +573,7 @@ public class RecorderManager : MonoBehaviour
 
     public void onStopDataStreamBtnClick()
     {
-        Debug.Log("onStopSessionBtnClick");
+        Debug.Log("onStopDataStreamBtnClick");
         if (_isDataStreamOpen)
         {
             StopAllThreads();

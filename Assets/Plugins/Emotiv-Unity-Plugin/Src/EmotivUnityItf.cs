@@ -954,7 +954,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            _messageLog = dataText;
+            //_messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -965,7 +965,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            _messageLog = dataText;
+            //_messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -976,7 +976,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            _messageLog = dataText;
+            //_messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -987,7 +987,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            _messageLog = dataText;
+            //_messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -998,7 +998,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            _messageLog = dataText;
+            //_messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -1009,7 +1009,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            _messageLog = dataText;
+            //_messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -1019,7 +1019,7 @@ namespace EmotivUnityPlugin
             string dataText = "sys data: " + data.Detection + ", event: " + data.EventMessage + ", time " + data.Time.ToString();
             UnityEngine.Debug.Log("OnSysEventsReceived: " + data.EventMessage + ", _isAutoSaveProfile " + _isAutoSaveProfile + ", _loadedProfileName " + _loadedProfileName);
             // show the system event to message log
-            _messageLog = dataText;
+            //_messageLog = dataText;
 
             if (data.Detection == "mentalCommand")
             {

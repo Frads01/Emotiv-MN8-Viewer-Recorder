@@ -30,8 +30,6 @@ public class RecorderManager : MonoBehaviour
     private const float MotionSamplingRate = 6.4f;
     private const float MetricsSamplingRate = 2f;
     private const float PowerSamplingRate = 8f;
-    
-    private float _lastChartUpdateTime = -1f;
 
     private Dictionary<string, object> _lastEegObj;
     private Dictionary<string, object> _lastMotionObj = new Dictionary<string, object>();
@@ -43,8 +41,8 @@ public class RecorderManager : MonoBehaviour
     private float _elapsedTime;
     private bool _isDataStreamOpen = false;
     private bool _isDeviceInfoStreamOpen = false;
-    private readonly Dictionary<string, double[]> _dataDict = new Dictionary<string, double[]>();
     private const int MaxChartSamples = 128 * 2;
+    private float _lastChartUpdateTime = -1f;
     
     //CQ and EQ
     private float _lastDevInfoUpdateTime = 0f;
@@ -60,7 +58,6 @@ public class RecorderManager : MonoBehaviour
     // Multithread
     private volatile bool _threadsRunning = false;
     private DateTime _lastDataReceived;
-    private const float DataTimeoutSeconds = 1f;
 
     // Queue for main thread updates
     private readonly ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
@@ -70,8 +67,6 @@ public class RecorderManager : MonoBehaviour
     private readonly object _motionFileLock = new object();
     private readonly object _metricsFileLock = new object();
     private readonly object _powerFileLock = new object();
-
-    private string _dataNoBufFilePath;
     
     [Header("Chart Elements")]
     [SerializeField] public LineChart EEG_Chart;
@@ -155,7 +150,7 @@ public class RecorderManager : MonoBehaviour
 
         if (AppConfig.IsDataBufferUsing)
         {
-            // Data Buffer Unused
+            // Data Buffer Not Used
         }
 
         // Process main thread actions
@@ -232,7 +227,7 @@ public class RecorderManager : MonoBehaviour
     #region Event Handler Management
     private void InitializeEventHandlers()
     {
-        _eegHandler = (sender, e) =>
+        _eegHandler = (_, e) =>
         {
             var eegData = new Dictionary<string, object>
             {
@@ -265,7 +260,7 @@ public class RecorderManager : MonoBehaviour
             }
         };
 
-        _motionHandler = (sender, e) =>
+        _motionHandler = (_, e) =>
         {
             var motionData = new Dictionary<string, object>
             {
@@ -303,7 +298,7 @@ public class RecorderManager : MonoBehaviour
             }
         };
 
-        _metricsHandler = (sender, e) =>
+        _metricsHandler = (_, e) =>
         {
             var metricData = new Dictionary<string, object>
             {
@@ -334,7 +329,7 @@ public class RecorderManager : MonoBehaviour
             }
         };
 
-        _powerHandler = (sender, e) =>
+        _powerHandler = (_, e) =>
         {
             var powerData = new Dictionary<string, object>
             {
@@ -509,35 +504,35 @@ public class RecorderManager : MonoBehaviour
         ClearCharts();
         ClearDevInfoBox();
 
-        EEG_Chart.SetMaxCache(MaxChartSamples);
+        EEG_Chart.SetMaxCache(MaxChartSamples); // 256 max samples
         EEG_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";
         EEG_Chart.EnsureChartComponent<YAxis>().axisName.name = "Amplitude (μV)";
         EEG_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
         EEG_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} s";
         EEG_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00 μV";
 
-        PM_Chart.SetMaxCache(MaxChartSamples / 4);
+        PM_Chart.SetMaxCache(MaxChartSamples / 16); // 256/16 = 16 max samples
         PM_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";
         PM_Chart.EnsureChartComponent<YAxis>().axisName.name = "Att/CS (1)";
         PM_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
         PM_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} s";
         PM_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00";
 
-        MOT_Chart.SetMaxCache(MaxChartSamples / 8);
+        MOT_Chart.SetMaxCache(MaxChartSamples / 8); // 256/8 = 32 max samples
         MOT_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";
         MOT_Chart.EnsureChartComponent<YAxis>().axisName.name = "Quaternions (1)";
         MOT_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
         MOT_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} s";
         MOT_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00";
 
-        T7BP_Chart.SetMaxCache(MaxChartSamples / 4);
+        T7BP_Chart.SetMaxCache(MaxChartSamples / 4); // 256/4 = 64 max samples
         T7BP_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";
         T7BP_Chart.EnsureChartComponent<YAxis>().axisName.name = "Power\n(μV²/Hz)";
         T7BP_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
         T7BP_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} s";
         T7BP_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00 μV²/Hz";
 
-        T8BP_Chart.SetMaxCache(MaxChartSamples / 4);
+        T8BP_Chart.SetMaxCache(MaxChartSamples / 4); // 256/4 = 64 max samples
         T8BP_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";
         T8BP_Chart.EnsureChartComponent<YAxis>().axisName.name = "Power\n(μV²/Hz)";
         T8BP_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";

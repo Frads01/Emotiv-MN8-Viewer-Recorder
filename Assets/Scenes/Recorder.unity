@@ -1745,7 +1745,7 @@ MonoBehaviour:
     m_Offset: 0
     m_Min: 0
     m_Max: 0
-    m_SplitNumber: 0
+    m_SplitNumber: 5
     m_Interval: 0
     m_BoundaryGap: 0
     m_MaxCache: 20
@@ -7532,7 +7532,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: -0, y: 0}
-  m_SizeDelta: {x: 30, y: 20}
+  m_SizeDelta: {x: 19.333334, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &138987197
 MonoBehaviour:
@@ -7567,7 +7567,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: 256
+  m_Text: x4
 --- !u!222 &138987198
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -9587,7 +9587,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -25, y: 0}
+  m_AnchoredPosition: {x: -19.666668, y: 0}
   m_SizeDelta: {x: 20, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &214607918
@@ -21669,7 +21669,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: -0, y: 0}
-  m_SizeDelta: {x: 30, y: 20}
+  m_SizeDelta: {x: 19.333334, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &623730995
 MonoBehaviour:
@@ -21704,7 +21704,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: 256
+  m_Text: x5
 --- !u!222 &623730996
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -23967,16 +23967,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 936eb467b0f4e1646a23cf5d98f87b4a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  HeadsetId: {fileID: 551019252}
-  RecordTitle: {fileID: 1795800897}
-  RecordDescription: {fileID: 1856857882}
-  MarkerValue: {fileID: 1699489640}
-  MarkerLabel: {fileID: 1448973719}
   EEG_Chart: {fileID: 993983752}
   PM_Chart: {fileID: 1224244455}
   MOT_Chart: {fileID: 1718929748}
   T7BP_Chart: {fileID: 27829716}
   T8BP_Chart: {fileID: 1145385643}
+  GeneralChartRefreshRate: 50
+  HeadsetId: {fileID: 551019252}
+  RecordTitle: {fileID: 1795800897}
+  RecordDescription: {fileID: 1856857882}
+  MarkerValue: {fileID: 1699489640}
+  MarkerLabel: {fileID: 1448973719}
   BatteryLvlText: {fileID: 376346995}
   CQText: {fileID: 1463855292}
   CQT7Text: {fileID: 1971370483}
@@ -25075,7 +25076,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 441, y: -128.204}
+  m_AnchoredPosition: {x: 0, y: -128.204}
   m_SizeDelta: {x: 23.333334, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &747716590
@@ -27114,7 +27115,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: -128.204}
+  m_AnchoredPosition: {x: -220.5, y: -128.204}
   m_SizeDelta: {x: 23.333334, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &822867135
@@ -31972,7 +31973,7 @@ MonoBehaviour:
     m_Offset: 0
     m_Min: 0
     m_Max: 256
-    m_SplitNumber: 2
+    m_SplitNumber: 4
     m_Interval: 0
     m_BoundaryGap: 0
     m_MaxCache: 0
@@ -32655,7 +32656,7 @@ MonoBehaviour:
     m_SampleDist: 0
     m_SampleType: 1
     m_SampleAverage: 0
-    m_LineType: 0
+    m_LineType: 1
     m_SmoothLimit: 0
     m_BarType: 0
     m_BarPercentStack: 0
@@ -36212,7 +36213,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: x3
+  m_Text: x2
 --- !u!222 &1096414758
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -37664,7 +37665,7 @@ MonoBehaviour:
     m_Offset: 0
     m_Min: 0
     m_Max: 0
-    m_SplitNumber: 0
+    m_SplitNumber: 5
     m_Interval: 0
     m_BoundaryGap: 0
     m_MaxCache: 20
@@ -41840,7 +41841,7 @@ RectTransform:
   m_GameObject: {fileID: 1185024618}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 138987196}
@@ -41849,8 +41850,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 441, y: -128.204}
-  m_SizeDelta: {x: 34, y: 20}
+  m_AnchoredPosition: {x: 220.5, y: -128.204}
+  m_SizeDelta: {x: 23.333334, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1185024620
 MonoBehaviour:
@@ -45778,7 +45779,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -25, y: 0}
+  m_AnchoredPosition: {x: -19.666668, y: 0}
   m_SizeDelta: {x: 20, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1242157545
@@ -55698,7 +55699,7 @@ RectTransform:
   m_GameObject: {fileID: 1625532800}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 623730994}
@@ -55708,7 +55709,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 441, y: -128.204}
-  m_SizeDelta: {x: 34, y: 20}
+  m_SizeDelta: {x: 23.333334, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1625532802
 MonoBehaviour:
@@ -56319,7 +56320,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: x5
+  m_Text: x3
 --- !u!222 &1654800416
 CanvasRenderer:
   m_ObjectHideFlags: 0

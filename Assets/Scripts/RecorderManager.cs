@@ -26,12 +26,12 @@ public class RecorderManager : MonoBehaviour
     EmotivUnityItf _eItf = EmotivUnityItf.Instance;
     DataStreamManager _dataStreamManager = DataStreamManager.Instance;
     
-    private const float EEGSamplingRate = 128f;
+    private const float EegSamplingRate = 128f;
     private const float MotionSamplingRate = 6.4f;
     private const float MetricsSamplingRate = 2f;
     private const float PowerSamplingRate = 8f;
     
-    private const int EEGChartRefreshRate = 25; //in ms
+    private float _lastChartUpdateTime = -1f;
 
     private Dictionary<string, object> _lastEegObj;
     private Dictionary<string, object> _lastMotionObj = new Dictionary<string, object>();
@@ -48,7 +48,7 @@ public class RecorderManager : MonoBehaviour
     
     //CQ and EQ
     private float _lastDevInfoUpdateTime = 0f;
-    private const float DevInfoUpdateInterval = 1f;
+    private const float DevInfoRefreshRate = 1f;
     private int _lastBattery;
     private int _lastCqOverall;
     private int _lastCqT7;
@@ -63,7 +63,7 @@ public class RecorderManager : MonoBehaviour
     private const float DataTimeoutSeconds = 1f;
 
     // Queue for main thread updates
-    private ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
+    private readonly ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
     
     // File write locks
     private readonly object _eegFileLock = new object();
@@ -71,20 +71,24 @@ public class RecorderManager : MonoBehaviour
     private readonly object _metricsFileLock = new object();
     private readonly object _powerFileLock = new object();
 
-    private string dataNoBufFilePath;
-
+    private string _dataNoBufFilePath;
+    
+    [Header("Chart Elements")]
+    [SerializeField] public LineChart EEG_Chart;
+    [SerializeField] public LineChart PM_Chart;
+    [SerializeField] public LineChart MOT_Chart;
+    [SerializeField] public LineChart T7BP_Chart;
+    [SerializeField] public LineChart T8BP_Chart;
+    [SerializeField] public float ChartsRefreshRate = 30f; //Hz
+    
+    [Header("Input Fields")]
     [SerializeField] public InputField HeadsetId;
     [SerializeField] public InputField RecordTitle;
     [SerializeField] public InputField RecordDescription;
     [SerializeField] public InputField MarkerValue;
     [SerializeField] public InputField MarkerLabel;
 
-    [SerializeField] public LineChart EEG_Chart;
-    [SerializeField] public LineChart PM_Chart;
-    [SerializeField] public LineChart MOT_Chart;
-    [SerializeField] public LineChart T7BP_Chart;
-    [SerializeField] public LineChart T8BP_Chart;
-
+    [Header("Text Elements")]
     [SerializeField] public TextMeshProUGUI BatteryLvlText;
     [SerializeField] public TextMeshProUGUI CQText;
     [SerializeField] public TextMeshProUGUI CQT7Text;
@@ -99,6 +103,7 @@ public class RecorderManager : MonoBehaviour
     private EventHandler<ArrayList> _motionHandler;
     private EventHandler<ArrayList> _metricsHandler;
     private EventHandler<ArrayList> _powerHandler;
+    
     #endregion
 
     #region Unity Lifecycle
@@ -132,14 +137,13 @@ public class RecorderManager : MonoBehaviour
         );
         _eItf.Start();
         _isEmotivUnityItfInitialized = true;
-        InitCharts();
         _lastDataReceived = DateTime.Now;
+        InitCharts();
         //Time.fixedDeltaTime = 1f / 50f;
         
         _dataStreamManager.DevDataReceived += OnDevDataReceived;
         _dataStreamManager.EQDataReceived += OnEQDataReceived;
         
-        // Initialize event handlers
         InitializeEventHandlers();
     }
 
@@ -149,20 +153,30 @@ public class RecorderManager : MonoBehaviour
         CheckButtonsInteractable();
         MessageLog.text = _eItf.MessageLog;
 
-        // Process main thread actions
-        while (_mainThreadActions.TryDequeue(out Action action))
+        if (AppConfig.IsDataBufferUsing)
         {
-            try
+            // Data Buffer Unused
+        }
+
+        // Process main thread actions
+        if (_lastChartUpdateTime < 0 || _elapsedTime - _lastChartUpdateTime >= 1f / ChartsRefreshRate)
+        {
+            _lastChartUpdateTime = _elapsedTime;
+            
+            while (_mainThreadActions.TryDequeue(out Action action))
             {
-                action?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError("Error executing main thread action: " + ex.Message);
+                try
+                {
+                    action?.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError("Error executing main thread action: " + ex.Message);
+                }
             }
         }
 
-        if (Time.time - _lastDevInfoUpdateTime >= DevInfoUpdateInterval)
+        if (Time.time - _lastDevInfoUpdateTime >= DevInfoRefreshRate)
         {
             _lastDevInfoUpdateTime = Time.time;
         
@@ -197,6 +211,8 @@ public class RecorderManager : MonoBehaviour
     
     void OnDevDataReceived(object sender, ArrayList e)
     {
+        if (!_isDeviceInfoStreamOpen) return;
+        
         _lastBattery = Convert.ToInt32(e[6]);
         _lastCqOverall = Convert.ToInt32(e[5]);
         _lastCqT7 = Convert.ToInt32(e[3]) * 25;
@@ -205,6 +221,8 @@ public class RecorderManager : MonoBehaviour
 
     void OnEQDataReceived(object sender, ArrayList e)
     {
+        if (!_isDeviceInfoStreamOpen) return;
+        
         _lastEqT7 = Convert.ToInt32(e[4]) * 25;
         _lastEqT8 = Convert.ToInt32(e[5]) * 25;
         _lastEqOverall = (_lastEqT7 + _lastEqT8)/2;
@@ -233,15 +251,17 @@ public class RecorderManager : MonoBehaviour
             {
                 double t7 = Convert.ToDouble(eegData["T7"]);
                 double t8 = Convert.ToDouble(eegData["T8"]);
+                var timestamp = eegData["TIMESTAMP"];
                 
                 // Queue chart update for main thread
                 _mainThreadActions.Enqueue(() =>
                 {
                     EEG_Chart.AddData(0, t7);
                     EEG_Chart.AddData(1, t8);
+                    EEG_Chart.AddXAxisData(_elapsedTime.ToString("F2"));
                 });
                 
-                SaveDataToJson(eegData, "eeg_data.json", _eegFileLock);
+                //SaveDataToJson(eegData, "eeg_data.json", _eegFileLock);
             }
         };
 
@@ -276,9 +296,10 @@ public class RecorderManager : MonoBehaviour
                     MOT_Chart.AddData(1, q1);
                     MOT_Chart.AddData(2, q2);
                     MOT_Chart.AddData(3, q3);
+                    MOT_Chart.AddXAxisData(_elapsedTime.ToString("F2"));
                 });
                 
-                SaveDataToJson(motionData, "motion_data.json", _motionFileLock);
+                //SaveDataToJson(motionData, "motion_data.json", _motionFileLock);
             }
         };
 
@@ -306,9 +327,10 @@ public class RecorderManager : MonoBehaviour
                 {
                     PM_Chart.AddData(0, attention);
                     PM_Chart.AddData(1, cognitiveStress);
+                    PM_Chart.AddXAxisData(_elapsedTime.ToString("F2"));
                 });
                 
-                SaveDataToJson(metricData, "metrics_data.json", _metricsFileLock);
+                //SaveDataToJson(metricData, "metrics_data.json", _metricsFileLock);
             }
         };
 
@@ -360,9 +382,12 @@ public class RecorderManager : MonoBehaviour
                     T8BP_Chart.AddData(2, t8BetaL);
                     T8BP_Chart.AddData(3, t8BetaH);
                     T8BP_Chart.AddData(4, t8Gamma);
+                    
+                    T7BP_Chart.AddXAxisData(_elapsedTime.ToString("F2"));
+                    T8BP_Chart.AddXAxisData(_elapsedTime.ToString("F2"));
                 });
                 
-                SaveDataToJson(powerData, "power_data.json", _powerFileLock);
+                //SaveDataToJson(powerData, "power_data.json", _powerFileLock);
             }
         };
     }
@@ -498,21 +523,21 @@ public class RecorderManager : MonoBehaviour
         PM_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} s";
         PM_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00";
 
-        MOT_Chart.SetMaxCache(MaxChartSamples / 4);
+        MOT_Chart.SetMaxCache(MaxChartSamples / 8);
         MOT_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";
         MOT_Chart.EnsureChartComponent<YAxis>().axisName.name = "Quaternions (1)";
         MOT_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
         MOT_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} s";
         MOT_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00";
 
-        T7BP_Chart.SetMaxCache(MaxChartSamples / 5);
+        T7BP_Chart.SetMaxCache(MaxChartSamples / 4);
         T7BP_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";
         T7BP_Chart.EnsureChartComponent<YAxis>().axisName.name = "Power\n(μV²/Hz)";
         T7BP_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
         T7BP_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} s";
         T7BP_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00 μV²/Hz";
 
-        T8BP_Chart.SetMaxCache(MaxChartSamples / 5);
+        T8BP_Chart.SetMaxCache(MaxChartSamples / 4);
         T8BP_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";
         T8BP_Chart.EnsureChartComponent<YAxis>().axisName.name = "Power\n(μV²/Hz)";
         T8BP_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
@@ -563,6 +588,7 @@ public class RecorderManager : MonoBehaviour
             EmotivUnityItf.Instance.SubscribeData(new List<string> {"eeg", "mot", "met", "pow" });
             _isDataStreamOpen = true;
             _elapsedTime = 0f;
+            _lastChartUpdateTime = -1f/ChartsRefreshRate;
             StartAllThreads();
         }
         else

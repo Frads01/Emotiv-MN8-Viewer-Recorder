@@ -5,15 +5,15 @@ using EmotivUnityPlugin;
 using UnityEngine.UI;
 using System;
 using System.Collections;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using TMPro;
 using SFB;
 using XCharts.Runtime;
 using Button = UnityEngine.UI.Button;
 using Newtonsoft.Json;
+using FftSharp;
+using System.Numerics;
 
 #if UNITY_ANDROID
 using UnityEngine.Android;
@@ -32,17 +32,19 @@ public class RecorderManager : MonoBehaviour
     private const float PowerSamplingRate = 8f;
 
     private Dictionary<string, object> _lastEegObj;
-    private Dictionary<string, object> _lastMotionObj = new Dictionary<string, object>();
-    private Dictionary<string, object> _lastMetricsObj = new Dictionary<string, object>();
-    private Dictionary<string, object> _lastPowerObj = new Dictionary<string, object>();
+    private Dictionary<string, object> _lastMotionObj = new();
+    private Dictionary<string, object> _lastMetricsObj = new();
+    private Dictionary<string, object> _lastPowerObj = new();
     
-    private readonly object _lastObjLock = new object();
+    private readonly object _lastObjLock = new();
 
     private float _elapsedTime;
     private bool _isDataStreamOpen = false;
     private bool _isDeviceInfoStreamOpen = false;
     private const int MaxChartSamples = 128 * 2;
     private float _lastChartUpdateTime = -1f;
+    private Queue<double> _t7Samples = new(Enumerable.Repeat(0.0, (int)EegSamplingRate));    
+    private Queue<double> _t8Samples = new(Enumerable.Repeat(0.0, (int)EegSamplingRate)); 
     
     //CQ and EQ
     private float _lastDevInfoUpdateTime = 0f;
@@ -60,16 +62,18 @@ public class RecorderManager : MonoBehaviour
     private DateTime _lastDataReceived;
 
     // Queue for main thread updates
-    private readonly ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
+    private readonly ConcurrentQueue<Action> _mainThreadActions = new();
     
     // File write locks
-    private readonly object _eegFileLock = new object();
-    private readonly object _motionFileLock = new object();
-    private readonly object _metricsFileLock = new object();
-    private readonly object _powerFileLock = new object();
+    private readonly object _eegFileLock = new();
+    private readonly object _freqSpectrumLock = new();
+    private readonly object _motionFileLock = new();
+    private readonly object _metricsFileLock = new();
+    private readonly object _powerFileLock = new();
     
     [Header("Chart Elements")]
     [SerializeField] public LineChart EEG_Chart;
+    [SerializeField] public LineChart FS_Chart;
     [SerializeField] public LineChart PM_Chart;
     [SerializeField] public LineChart MOT_Chart;
     [SerializeField] public LineChart T7BP_Chart;
@@ -246,7 +250,46 @@ public class RecorderManager : MonoBehaviour
             {
                 double t7 = Convert.ToDouble(eegData["T7"]);
                 double t8 = Convert.ToDouble(eegData["T8"]);
-                var timestamp = eegData["TIMESTAMP"];
+                Dictionary<string, List<(double freq, double value)>> freqValues = new()
+                {
+                    ["T7"] = new List<(double freq, double value)>(),
+                    ["T8"] = new List<(double freq, double value)>()   
+                };
+                
+                if (_t7Samples.Count >= EegSamplingRate) _t7Samples.Dequeue(); 
+                _t7Samples.Enqueue(t7);
+                
+                if (_t8Samples.Count >= EegSamplingRate) _t8Samples.Dequeue(); 
+                _t8Samples.Enqueue(t8);
+                
+                // Calcola spettro T7
+                double[] t7Array = _t7Samples.ToArray();
+                var window7 = new FftSharp.Windows.Hanning();
+                window7.ApplyInPlace(t7Array);
+                Complex[] spectrum7 = FftSharp.FFT.Forward(t7Array);
+                double[] magnitude7 = FftSharp.FFT.Magnitude(spectrum7);
+
+                // Calcola spettro T8
+                double[] t8Array = _t8Samples.ToArray();
+                var window8 = new FftSharp.Windows.Hanning();
+                window8.ApplyInPlace(t8Array);
+                Complex[] spectrum8 = FftSharp.FFT.Forward(t8Array);
+                double[] magnitude8 = FftSharp.FFT.Magnitude(spectrum8);
+
+                double[] freqs = FftSharp.FFT.FrequencyScale(magnitude7.Length, EegSamplingRate);
+
+                // freqValues["T7"].Clear();
+                // freqValues["T8"].Clear();
+                
+                // Filtra 0-50Hz per entrambi
+                for (int i = 0; i < freqs.Length; i++)
+                {
+                    if (freqs[i] >= 0 && freqs[i] <= 50)
+                    {
+                        freqValues["T7"].Add((freqs[i], magnitude7[i]));
+                        freqValues["T8"].Add((freqs[i], magnitude8[i]));
+                    }
+                }
                 
                 // Queue chart update for main thread
                 _mainThreadActions.Enqueue(() =>
@@ -254,6 +297,13 @@ public class RecorderManager : MonoBehaviour
                     EEG_Chart.AddData(0, t7);
                     EEG_Chart.AddData(1, t8);
                     EEG_Chart.AddXAxisData(_elapsedTime.ToString("F2"));
+                    
+                    FS_Chart.ClearData();
+                    for (var i = 0; i < freqValues["T7"].Count; i++)
+                    {
+                        FS_Chart.AddData(0, freqValues["T7"][i].value); 
+                        FS_Chart.AddData(1, freqValues["T8"][i].value);
+                    }
                 });
                 
                 //SaveDataToJson(eegData, "eeg_data.json", _eegFileLock);
@@ -475,6 +525,7 @@ public class RecorderManager : MonoBehaviour
     private void ClearCharts()
     {
         EEG_Chart.ClearData();
+        FS_Chart.ClearData();
         PM_Chart.ClearData();
         MOT_Chart.ClearData();
         T7BP_Chart.ClearData();
@@ -510,6 +561,13 @@ public class RecorderManager : MonoBehaviour
         EEG_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
         EEG_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} s";
         EEG_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00 μV";
+        
+        FS_Chart.SetMaxCache(50);
+        FS_Chart.EnsureChartComponent<XAxis>().axisName.name = "Frequency\n(Hz)";
+        FS_Chart.EnsureChartComponent<YAxis>().axisName.name = "Magnitude (1)";
+        FS_Chart.EnsureChartComponent<YAxis>().axisLabel.formatter = "{value}";
+        FS_Chart.EnsureChartComponent<Tooltip>().titleFormatter = "{b} Hz";
+        FS_Chart.EnsureChartComponent<Tooltip>().numericFormatter = "0.00";
 
         PM_Chart.SetMaxCache(MaxChartSamples / 16); // 256/16 = 16 max samples
         PM_Chart.EnsureChartComponent<XAxis>().axisName.name = "Time\n(s)";

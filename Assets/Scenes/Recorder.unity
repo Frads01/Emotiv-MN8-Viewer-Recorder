@@ -21718,7 +21718,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &551104205
 RectTransform:
   m_ObjectHideFlags: 0
@@ -21818,7 +21818,7 @@ MonoBehaviour:
   - 1_T8
   - datazoom0
   - markline
-  m_ChartName: EEG Signals
+  m_ChartName: Frequency Spectrum
   m_UseUtc: 1
   m_Theme:
     m_Show: 1
@@ -23103,7 +23103,7 @@ MonoBehaviour:
     m_SampleDist: 0
     m_SampleType: 1
     m_SampleAverage: 0
-    m_LineType: 1
+    m_LineType: 0
     m_SmoothLimit: 0
     m_BarType: 0
     m_BarPercentStack: 0
@@ -38842,7 +38842,7 @@ MonoBehaviour:
     m_SampleDist: 0
     m_SampleType: 1
     m_SampleAverage: 0
-    m_LineType: 1
+    m_LineType: 0
     m_SmoothLimit: 0
     m_BarType: 0
     m_BarPercentStack: 0
@@ -55687,7 +55687,7 @@ MonoBehaviour:
   onValueChanged:
     m_PersistentCalls:
       m_Calls:
-      - m_Target: {fileID: 993983750}
+      - m_Target: {fileID: 551104204}
         m_TargetAssemblyTypeName: UnityEngine.GameObject, UnityEngine
         m_MethodName: SetActive
         m_Mode: 0

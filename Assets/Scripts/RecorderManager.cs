@@ -138,6 +138,7 @@ public class RecorderManager : MonoBehaviour
         _isEmotivUnityItfInitialized = true;
         _lastDataReceived = DateTime.Now;
         InitCharts();
+        Authorizer.Instance.RetryAuthorize();
         //Time.fixedDeltaTime = 1f / 50f;
         
         _dataStreamManager.DevDataReceived += OnDevDataReceived;

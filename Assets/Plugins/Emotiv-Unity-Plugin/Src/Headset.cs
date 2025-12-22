@@ -1,5 +1,7 @@
 ﻿using Newtonsoft.Json.Linq;
 using System.Collections;
+using System;
+using UnityEngine;
 
 namespace EmotivUnityPlugin
 {

@@ -1,3 +1,6 @@
 [submodule "Assets/Plugins/XCharts"]
 	path = Assets/Plugins/XCharts
 	url = https://github.com/XCharts-Team/XCharts.git
+[submodule "Assets/Plugins/Emotiv-Unity-Plugin"]
+	path = Assets/Plugins/Emotiv-Unity-Plugin
+	url = https://github.com/Emotiv/unity-plugin.git

@@ -24,9 +24,11 @@
 #endregion
 
 using System;
+using System.Threading;
 using WebSocket4Net;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
+using System.Collections;
 using System.Timers;
 
 namespace EmotivUnityPlugin

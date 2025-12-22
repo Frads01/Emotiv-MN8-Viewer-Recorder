@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Collections;
+using EmotivUnityPlugin;
 
 /// <summary>
 /// Data buffer.

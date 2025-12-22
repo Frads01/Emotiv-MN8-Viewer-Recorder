@@ -23,6 +23,12 @@
 // OTHER DEALINGS IN THE SOFTWARE.
 #endregion
 
+using System;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using System.Threading.Tasks;
+using System.Runtime.InteropServices;
+
 namespace EmotivUnityPlugin
 {
     // Platform-specific helper classes

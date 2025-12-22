@@ -2,6 +2,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 using UnityEngine;
 
 #if USE_EMBEDDED_LIB || UNITY_ANDROID || UNITY_IOS
@@ -104,6 +107,18 @@ namespace EmotivUnityPlugin
         public string WorkingHeadsetId { get => _workingHeadsetId; set => _workingHeadsetId = value; }
         public Record RecentRecord { get => _recentRecord; set => _recentRecord = value; }
         public bool IsSupportedDeviceForProfile { get => _isSupportedDeviceForProfile; set => _isSupportedDeviceForProfile = value; }
+
+        // Events
+        public event EventHandler<ErrorMsgEventArgs> ErrorMsgReceived;
+
+        /// <summary>
+        /// Gets the current Emotiv ID of the logged-in user.
+        /// </summary>
+        /// <returns>The current Emotiv ID, or empty string if not logged in.</returns>
+        public string GetCurrentEmotivId()
+        {
+            return _authorizer.CurrentEmotivId;
+        }
 
 
 #if USE_EMBEDDED_LIB || UNITY_ANDROID || UNITY_IOS
@@ -307,7 +322,15 @@ namespace EmotivUnityPlugin
             _dsManager.Logout();
         }
 
-        // acceep eula and privacy policy
+        /// <summary>
+        /// Retry authorization process
+        /// </summary>
+        public void RetryAuthorize()
+        {
+            _authorizer.RetryAuthorize();
+        }
+
+        // accept eula and privacy policy
         public void AcceptEulaAndPrivacyPolicy()
         {
             _dsManager.AcceptEulaAndPrivacyPolicy();
@@ -954,7 +977,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            //_messageLog = dataText;
+            _messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -965,7 +988,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            //_messageLog = dataText;
+            _messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -976,7 +999,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            //_messageLog = dataText;
+            _messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -987,7 +1010,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            //_messageLog = dataText;
+            _messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -998,7 +1021,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            //_messageLog = dataText;
+            _messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -1009,7 +1032,7 @@ namespace EmotivUnityPlugin
             foreach (var item in e) {
                 dataText += item.ToString() + ",";
             }
-            //_messageLog = dataText;
+            _messageLog = dataText;
             // print out data to console
             UnityEngine.Debug.Log(dataText);
         }
@@ -1019,7 +1042,7 @@ namespace EmotivUnityPlugin
             string dataText = "sys data: " + data.Detection + ", event: " + data.EventMessage + ", time " + data.Time.ToString();
             UnityEngine.Debug.Log("OnSysEventsReceived: " + data.EventMessage + ", _isAutoSaveProfile " + _isAutoSaveProfile + ", _loadedProfileName " + _loadedProfileName);
             // show the system event to message log
-            //_messageLog = dataText;
+            _messageLog = dataText;
 
             if (data.Detection == "mentalCommand")
             {
@@ -1074,6 +1097,8 @@ namespace EmotivUnityPlugin
             int errorCode   = errorInfo.Code;
 
             _messageLog = "Get Error: errorCode " + errorCode.ToString() + ", message: " + message + ", API: " + method;  
+            // Emit the error message event
+            ErrorMsgReceived?.Invoke(this, errorInfo);
         }
 
         private void OnStreamStopNotify(object sender, List<string> streams)
@@ -1325,7 +1350,7 @@ namespace EmotivUnityPlugin
             #if UNITY_ANDROID || UNITY_IOS
             string authorizationUrl = $"https://{server}/api/oauth/authorize/?response_type=code" +
                         $"&client_id={Uri.EscapeDataString(clientId)}" +
-                        $"&redirect_uri={redirectUrl}";
+                        $"&redirect_uri={redirectUrl}" + $"&hide_signup=1&hide_social_signin=1";
             UniWebViewManager.Instance.Init(
                 authorizationUrl, 
                 prefixRedirectUrl

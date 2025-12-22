@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.IO;
 #if UNITY_STANDALONE_WIN && NET_4_6
 using Microsoft.Win32; // For registry operations but only supported on Windows with .NET Framework version >= 4.6, not for .NET Standard

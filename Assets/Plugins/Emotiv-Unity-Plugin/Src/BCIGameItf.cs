@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace EmotivUnityPlugin
 {
@@ -334,6 +335,17 @@ namespace EmotivUnityPlugin
         public int GetNumberTrainingOfAction(string action = DEFAULT_MC_ACTION)
         {
             return emotivUnityItf.GetTrainingTimeForAction(action);
+        }
+
+
+        // add description
+        /// <summary>
+        /// Gets the current Emotiv ID of the logged-in user.
+        /// </summary>
+        /// <returns>The current Emotiv ID, or empty string if not logged in.</returns>
+        public string GetCurrentEmotivId()
+        {
+            return emotivUnityItf.GetCurrentEmotivId();
         }
 
         /// <summary>

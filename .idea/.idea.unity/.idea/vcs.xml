@@ -2,7 +2,13 @@
 <project version="4">
   <component name="VcsDirectoryMappings">
     <mapping directory="$PROJECT_DIR$/../.." vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../../python/analysis/repos/BandRatios" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/.." vcs="Git" />
+    <mapping directory="$PROJECT_DIR$" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/Assets/Plugins/Emotiv-Unity-Plugin" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/Assets/Plugins/XCharts" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../../xr-project" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../../xr-project/submodules/NextMind" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../../xr-project/submodules/stroop" vcs="Git" />
   </component>
 </project>

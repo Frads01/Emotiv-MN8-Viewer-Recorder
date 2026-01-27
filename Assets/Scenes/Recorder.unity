@@ -10451,7 +10451,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: TEXT_FIELD
+  m_Text: 
 --- !u!222 &203505605
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -28950,6 +28950,7 @@ MonoBehaviour:
   EEGT7QText: {fileID: 1111927113}
   EEGT8QText: {fileID: 881679479}
   MessageLog: {fileID: 203505604}
+  txtBox: {fileID: 1168726930}
 --- !u!222 &710725587
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -81863,7 +81864,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2083123983
 RectTransform:
   m_ObjectHideFlags: 0
@@ -81880,10 +81881,10 @@ RectTransform:
   - {fileID: 467055383}
   m_Father: {fileID: 2125002434}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 0}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 297.95, y: -70}
+  m_SizeDelta: {x: 170, y: 90}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2083123984
 MonoBehaviour:

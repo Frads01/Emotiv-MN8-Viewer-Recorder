@@ -30,6 +30,7 @@ public class RecorderManager : MonoBehaviour
     private const float MotionSamplingRate = 6.4f;
     private const float MetricsSamplingRate = 2f;
     private const float PowerSamplingRate = 8f;
+    private const float colorTimeout = 1.0f;
 
     private Dictionary<string, object> _lastEegObj;
     private Dictionary<string, object> _lastMotionObj = new();
@@ -96,12 +97,15 @@ public class RecorderManager : MonoBehaviour
     [SerializeField] public TextMeshProUGUI EEGT7QText;
     [SerializeField] public TextMeshProUGUI EEGT8QText;
     [SerializeField] public Text MessageLog;
+    [SerializeField] public Image txtBox;
     
     // Event handlers
     private EventHandler<ArrayList> _eegHandler;
     private EventHandler<ArrayList> _motionHandler;
     private EventHandler<ArrayList> _metricsHandler;
     private EventHandler<ArrayList> _powerHandler;
+    private Color _defaultTxtBoxColor;
+    private Coroutine _colorCoroutine;
     
     #endregion
 
@@ -116,6 +120,11 @@ public class RecorderManager : MonoBehaviour
 
     void Start()
     {
+        if (txtBox != null)
+        {
+            _defaultTxtBoxColor = txtBox.color;
+        }
+
 #if USE_EMBEDDED_LIB && UNITY_STANDALONE_WIN && !UNITY_EDITOR
         string[] args = Environment.GetCommandLineArgs();
         if (args.Length > 1)
@@ -151,7 +160,7 @@ public class RecorderManager : MonoBehaviour
     {
         _elapsedTime += Time.deltaTime;
         CheckButtonsInteractable();
-        MessageLog.text = _eItf.MessageLog;
+        // MessageLog.text = _eItf.MessageLog;
 
         if (AppConfig.IsDataBufferUsing)
         {
@@ -482,6 +491,34 @@ public class RecorderManager : MonoBehaviour
     
     #region Internal Methods
     
+    public void SetTxtBoxColor(Color color)
+    {
+        if (txtBox == null) return;
+
+        if (_colorCoroutine != null)
+        {
+            StopCoroutine(_colorCoroutine);
+        }
+
+        txtBox.color = color;
+        _colorCoroutine = StartCoroutine(ResetColorRoutine());
+    }
+
+    private IEnumerator ResetColorRoutine()
+    {
+        float elapsedTime = 0f;
+        Color startColor = txtBox.color;
+
+        while (elapsedTime < colorTimeout)
+        {
+            elapsedTime += Time.deltaTime;
+            txtBox.color = Color.Lerp(startColor, _defaultTxtBoxColor, elapsedTime / colorTimeout);
+            yield return null;
+        }
+        txtBox.color = _defaultTxtBoxColor;
+        _colorCoroutine = null;
+    }
+
     private bool IsObjectEqualToLast(Dictionary<string, object> data, Dictionary<string, object> lastData)
     {
         if (lastData == null || lastData.Count != data.Count)
@@ -616,20 +653,24 @@ public class RecorderManager : MonoBehaviour
 
     public void onQueryHeadsetBtnClick()
     {
+        MessageLog.text = "Headset found.";
         Debug.Log("onQueryHeadsetBtnClick");
         _eItf.QueryHeadsets();
     }
 
     public void onCreateSessionBtnClick()
     {
+        
         Debug.Log("onCreateSessionBtnClick");
         if (!_eItf.IsSessionCreated)
         {
+            MessageLog.text = "Session created.";
             EmotivUnityItf.Instance.StartDataStream(new List<string> { "eq", "dev" }, HeadsetId.text);
             _isDeviceInfoStreamOpen = true;
         }
         else
         {
+            MessageLog.text = "There is already an active session.";
             UnityEngine.Debug.LogError("There is already an active session.");
         }
     }
@@ -639,6 +680,7 @@ public class RecorderManager : MonoBehaviour
         Debug.Log("onStartDataStreamBtnClick");
         if (!_isDataStreamOpen)
         {
+            MessageLog.text = "Stream started.";
             EmotivUnityItf.Instance.SubscribeData(new List<string> {"eeg", "mot", "met", "pow" });
             _isDataStreamOpen = true;
             _elapsedTime = 0f;
@@ -647,6 +689,7 @@ public class RecorderManager : MonoBehaviour
         }
         else
         {
+            MessageLog.text = "There is already an active data stream.";
             UnityEngine.Debug.LogError("There is already an active data stream.");
         }
     }
@@ -656,6 +699,7 @@ public class RecorderManager : MonoBehaviour
         Debug.Log("onStopDataStreamBtnClick");
         if (_isDataStreamOpen)
         {
+            MessageLog.text = "Stream stopped.";
             StopAllThreads();
             EmotivUnityItf.Instance.UnSubscribeData(new List<string> {"eeg", "mot", "met", "pow" });
             ClearCharts();
@@ -663,12 +707,14 @@ public class RecorderManager : MonoBehaviour
         }
         else
         {
+            MessageLog.text = "There is no active data stream to stop.";
             UnityEngine.Debug.LogError("There is no active data stream to stop.");
         }
     }
 
     public void onStartRecordBtnClick()
     {
+        
         Debug.Log("onStartRecordBtnClick " + RecordTitle.text + ":" + RecordDescription.text);
         if (_eItf.IsSessionCreated)
         {
@@ -677,16 +723,21 @@ public class RecorderManager : MonoBehaviour
                 recordTitle = "record_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
 
             _eItf.StartRecord(recordTitle, RecordDescription.text);
+            SetTxtBoxColor(Color.green);
+            MessageLog.text = "Recording " + recordTitle + ":" + RecordDescription.text;
         }
         else
         {
+            MessageLog.text = "Can not start a record because there is no active session or record title is empty.";
             UnityEngine.Debug.LogError("Can not start a record because there is no active session or record title is empty.");
         }
     }
 
     public void onStopRecordBtnClick()
     {
+        MessageLog.text = "Recording stopped.";
         Debug.Log("onStopRecordBtnClick");
+        SetTxtBoxColor(Color.red);
         _eItf.StopRecord();
     }
 
@@ -696,6 +747,7 @@ public class RecorderManager : MonoBehaviour
         string _recordId = _eItf.RecentRecord?.Uuid;
         if (string.IsNullOrEmpty(_recordId))
         {
+            MessageLog.text = "The recordId is empty. Please export with a valid recordId.";
             UnityEngine.Debug.Log("The recordId is empty. Please export with a valid recordId.");
             return;
         }
@@ -715,6 +767,8 @@ public class RecorderManager : MonoBehaviour
 
         _eItf.ExportRecord(recordsToExport, folderPath, streamTypes: new List<string> { "EEG", "MOTION" }, "EDF");
         _eItf.ExportRecord(recordsToExport, folderPath, streamTypes: new List<string> { "EEG", "MOTION", "PM", "BP" }, format: "CSV", version: "V2", includeMarkerExtraInfos: true, includeDeprecatedPM: true);
+        
+        MessageLog.text = "Record exported to " + folderPath + ".";
     }
 
     public void onInjectMarkerBtnClick()
@@ -727,12 +781,16 @@ public class RecorderManager : MonoBehaviour
         if (string.IsNullOrEmpty(markerLabel))
             markerLabel = "Marker_" + markerValue;
         _eItf.InjectMarker(markerLabel, markerValue);
+        SetTxtBoxColor(Color.blue);
+        MessageLog.text="Marker injected: " + markerLabel + ":" + markerValue + ".";
     }
 
     public void onUpdateMarkerBtnClick()
     {
         Debug.Log("onUpdateMarkerBtnClick " + MarkerValue.text + ":" + MarkerLabel.text);
         _eItf.UpdateMarker();
+        SetTxtBoxColor(Color.cyan);
+        MessageLog.text="Marker updated.";
     }
 
     private void CheckButtonsInteractable()

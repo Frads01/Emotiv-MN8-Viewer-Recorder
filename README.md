@@ -1,140 +1,131 @@
+# Unity Emotiv Recorder
 
-# Emotiv Unity Example
+A Unity 6 project for recording EEG data using the Emotiv headset and SDK, designed for easy integration, extension, real-time charting, and running on multiple platforms.
 
-This example demonstrates how to work with the Emotiv Cortex Service (Cortex) and Emotiv Embedded Library in Unity, supporting Desktop (Windows/macOS), Android, and iOS platforms.
+---
 
-## Platform Support, Requirements & Prerequisites
+## Project Overview
 
-- **Desktop (Windows/macOS):**
-  - Works with Emotiv Cortex Service via EMOTIV Launcher.
-  - Ensure `USE_EMBEDDED_LIB` is **not** defined in your Unity project.
-  - **Embedded Library for Desktop is under development and not ready for production.**
-- **Android:**
-  - Supported via Emotiv Embedded Library.
-  - You must request Bluetooth and Location permissions at runtime.
-  - See [Unity Android Permissions](https://docs.unity3d.com/Manual/android-RequestingPermissions.html).
-  
-- **iOS:**
-  - Supported via Emotiv Embedded Library.
-  - After building, export to Xcode and ensure Bluetooth permissions are set in `Info.plist`.
-  - The Emotiv Embedded Library `EmotivCortexLib.xcframework` must be included in your Xcode project.
-  - **Xcode Version:** Use an Xcode version compatible with your Unity version. For example, Unity 6.0 (6000.0) generally requires Xcode 15+ or Xcode 16+ for iOS builds.
+This project provides a Unity-based solution for real-time EEG signal acquisition, device management, data recording, and data visualization using Emotiv BCI headsets.  
+It leverages the official Emotiv Unity SDK, [XCharts plugin](https://github.com/XCharts-Team/XCharts) for plotting, and custom logic for in-scene control.
 
-- For **desktop**, ensure the EMOTIV Launcher (Cortex Service) is installed and running. But the UniWebView submodule is not required for desktop, so you only need to pull the `unity-plugin` submodule as shown below:
-    ```
-      git submodule update --init
-    ```
-- For **mobile (Android/iOS)**, you do **not** need the EMOTIV Launcher, but you must pull the UniWebView submodule. The UniWebView submodule is a private repository used to open a webview for login on mobile. Please contact Emotiv to get access.
-    - To pull all submodules (including UniWebView), use:
-      ```
-      git submodule update --init --recursive
-      ```
-    - UniWebView is a submodule inside the unity-plugin directory.
+---
 
+## Project Structure
 
-## How to Use
+- **Assets/**  
+  Main Unity assets directory:
+  - **Animation/**: Animation clips and controllers.
+  - **Font/**: Fonts for UI.
+  - **MobileDependencyResolver/**: Dependency management for mobile builds.
+  - **NuGet/**: NuGet package management for .NET dependencies.
+  - **Packages/**: Third-party or custom unity packages.
+  - **Plugins/**: Native plugins or DLLs necessary for integration.
+  - **Scenes/**: Main Unity scenes for the application.
+  - **Scripts/**:  
+    - Emotiv connection and data acquisition  
+    - Recording logic  
+    - UI management and controls  
+    - Device status reporting
+  - **Settings/**: Project configuration assets.
+  - **StandaloneFileBrowser/**: Cross-platform file dialogs for saving data.
+  - **TextMesh Pro/**: Advanced UI text rendering.
+  - **XCharts/**:  
+    Third-party charting plugin for real-time EEG and statistics visualization ([XCharts](https://github.com/XCharts-Team/XCharts)).
 
-### 1. Open the Example Scene
-Open the **SimpleExample.unity** scene. This scene demonstrates all major features and works on Desktop, Android, and iOS.
+- **Packages/**  
+  Unity package manifest and dependencies.
 
-### 2. Set Credentials
-In **AppConfig.cs**, set your `clientId` and `clientSecret` from your Emotiv Cortex App registration.
+- **ProjectSettings/**  
+  Unity project/editor and player settings.
 
-### 3. Platform-Specific Setup
+- **Records/**  
+  Folder for storing/exporting recorded EEG session data.
 
-#### Android Setup
-- **Get the Embedded Library:** Contact Emotiv to obtain `EmotivCortexLib.aar` and place it in `./Assets/Plugins/Emotiv-Unity-Plugin/Src/AndroidPlugin/EmotivCortexLib/`.
-- **Permissions:** Ensure your app requests Bluetooth and Location permissions at runtime. Unity 2021+ supports this via the `Android.Permission` API.
-- **Update clientId:** Edit `mainTemplate.gradle` to set your `client_Id` for webview redirect URI.
-- **Gradle Plugin:** The default `baseProjectTemplate.gradle` uses Gradle version 7.4.2, which is optimal for Unity 2021. If you are using a newer Unity version (such as Unity 2022 or later), you may need to update the Gradle plugin version to ensure compatibility with the Android build tools and SDKs required by your Unity version. On your first build in Android Studio, you might see a prompt to update the Gradle version—click **Yes** to proceed. Updating ensures your project builds successfully and takes advantage of the latest Android features and security updates.
+- **.idea/**  
+  Project metadata for JetBrains IDEs (can be ignored).
 
-#### iOS Setup
-- **Get the Embedded Library:** Contact Emotiv to obtain `EmotivCortexLib.xcframework` and place it in `./Assets/Plugins/Emotiv-Unity-Plugin/Src/IosPlugin/EmotivCortexLib/`.
-- **Build Settings:** In Unity, select iOS platform and click Build. Unity will generate an Xcode project (`.xcodeproj`).
-- **Xcode Configuration:**
-  - **Embed Framework:**
-    - Open `.xcodeproj` in Xcode.
-    - Go to Project > General > Frameworks, Libraries, and Embedded Content.
-    - Add `EmotivCortexLib.xcframework` and set to Embed & Sign.
-  - **Set Signing Team:**
-    - Go to Signing & Capabilities.
-    - Choose your Apple Developer Team before building.
-  - **Bluetooth Permission (Info.plist):**
-    - Add:
-      ```xml
-      <key>NSBluetoothAlwaysUsageDescription</key>
-      <string>This app uses Bluetooth to discover, connect, and transfer data between devices.</string>
-      ```
-  - **Link Framework:**
-    - Go to Build Phases > Link Binary with Libraries.
-    - Add `EmotivCortexLib.xcframework` if not already listed.
-- **Build and Run:** Build the app and run it on a physical iOS device.
+- **.gitignore**, **.gitattributes**, **.gitmodules**:  
+  Standard repository config and submodule management.
 
-- **Desktop:** Make sure EMOTIV Launcher is running and `USE_EMBEDDED_LIB` is **not** defined.
+---
 
-### 4. Run and Interact
-1. Run the scene in the Unity Editor or on your target device.
-2. Click **"Query Headset"** to list available headsets after authorization.
-3. Enter a headset ID (or leave blank to use the first found) and click **"Create Session"**.
-4. You can now:
-   - **Subscribe/Unsubscribe Data Streams:** Select streams and click **"Subscribe Data"** or **"Unsubscribe Data"**.
-   - **Start/Stop Recording:** Enter a title and click **"Start Record"**/**"Stop Record"**.
-   - **Export Record:** After stopping a recording, wait until you see `WarningCode = 30` or the message "Data post processing finished for record " in the message log box. Then, click the **"Export Record"** button to export the most recent record. Default to Desktop folder (or persistent data path on mobile)
-   - **Inject Marker:** Enter a label/value and click **"Inject Marker"** while recording.
-> The UI and workflow are almost the same for Desktop, Android, and iOS.
-> 
-> **For Emotiv Embedded Library:**  
-> - If you are not logged in with your EmotivID, the **Sign In** button will be active. Clicking **Sign In** opens a webview for authentication.  
-> - After successful login, authorization is handled automatically.  
-> - Once you see "Authorize done" in the message box on the UI, you can proceed to query headsets, create sessions, and use other features as described above.  
-> - On mobile, ensure all required permissions are granted.
+## Main Features
 
-> **Please Note:**
->
-> * **Headset Scanning (Cortex 3.7+):** Headset scanning is automatic after authorization. Manual `RefreshHeadset()` is not required in most cases.
-> * **Interface:** The example uses **EmotivUnityItf.cs** for all Cortex API operations.
-> * **Data Buffering:** To save data to a buffer for later access, set `IsDataBufferUsing = true` in `AppConfig.cs`.
-> * **Mental Command/Facial Expression:** Always load a trained profile before subscribing to these streams, or only neutral actions will be received.
-> * **Permissions:**
->   - **Android:** Request Bluetooth and Location permissions at runtime.
->   - **iOS:** Add Bluetooth permissions to `Info.plist` and ensure `.xcframework` is present in Xcode.
->   - **Desktop:** No special permissions, but EMOTIV Launcher must be running.
+- **Emotiv EEG Recording**: Start/stop session recording directly from Unity scenes.
+- **Real-Time EEG Visualization**:  
+  EEG waveforms and related signals are visualized in real time using the [XCharts plugin](https://github.com/XCharts-Team/XCharts).
+- **Device Connection Management**: Connect and monitor Emotiv headset status.
+- **Data Export**: Save raw EEG data and markers to standard formats.
+- **Cross-Platform Support**: Windows, and possibly other platforms depending on SDKs/plugins.
+- **Stand-alone File Dialogs**: Reliable file save/load using StandaloneFileBrowser.
+- **Customizable Scenes/UI**: Ready to adapt for your own experiments or feedback applications.
 
-## Change Log
+---
 
-**[15 March 2024]**
+## Getting Started
 
-* Stopped support for `EmotivUnityPlugin.unity` and removed obsolete files.
-* Bug fixes.
-* Internal support for working with the embedded Cortex library (internal use only).
+### Prerequisites
 
-**[10 Nov 2023]**
+- **Unity Editor** (tested with Unity 6, best with Unity 2021+)
+- **Emotiv SDK** (see Emotiv’s developer site)
+- **XCharts Plugin** ([Download here](https://github.com/XCharts-Team/XCharts))
+- Platform drivers for your Emotiv headset
 
-* Implemented support for the new headset scanning flow introduced in Emotiv Cortex 3.7.
+### Setup
 
-**[15 May 2022]**
+1. **Clone the repository with submodules**
+   ```bash
+   git clone --recurse-submodules https://github.com/Frads01/Unity-Emotiv-Recorder.git
+   ```
+   Or, if already cloned:
+   ```bash
+   git submodule update --init --recursive
+   ```
 
-* Added `SimpleExample.unity` to demonstrate simultaneous data subscription, training, start recording, and marker injection.
-* Removed some unused files and updated the Unity version to a newer LTS version (2021.3.2f1).
+2. **Open the project in Unity Hub**
+    - Use Unity version 6 or newer for best compatibility.
 
-**[15 Jan 2022]**
+3. **Import XCharts**
+    - If you don’t see an `Assets/XCharts` folder, [download the latest XCharts unitypackage](https://github.com/XCharts-Team/XCharts/releases) and import it into Unity via `Assets > Import Package > Custom Package...`.
+    - More details: [XCharts documentation](https://xcharts-team.github.io/XCharts/).
 
-* Added support for Insight 2 headset in the Unity examples.
+4. **Configure Emotiv SDK**
+    - Download and integrate necessary SDK assets for your platform (see Emotiv docs).
+    - Check `Plugins/` for Emotiv library files and follow platform-specific setup if needed.
 
-**[10 July 2021]**
+5. **Open and Run Scenes**
+    - Open a sample scene from `Assets/Scenes/`.
+    - Run in Unity Editor; connect your Emotiv device and press the in-app controls to begin recording.
+    - EEG charts should appear live in the UI if XCharts is correctly imported.
 
-* Implemented support for injecting and updating markers within the EEG data stream.
+6. **Record and Export EEG Session Data**
+    - Click record/stop in UI; session files will be saved (by default) in the `Records/` folder or a chosen path.
 
-**[19 Apr 2021]**
+---
 
-* Added support for the new `BateryPercent` channel in the "dev" stream, introduced in version 2.7.0.
-* Fixed several bugs related to the data buffer and Cortex client within the `unity-plugin`.
+## Developing & Extending
 
-**[12 May 2020]**
+- Scripts are modular and designed for easy extension (add new inputs, analytics, feedback, etc.).
+- The use of XCharts allows for advanced EEG and statistical charting.
+- All key logic (device, UI, recording, visualization) can be customized to your needs.
 
-* Implemented subscription for the following data streams: EEG, Motion, Performance Metric, Device information.
-* Added support for EPOC, EPOC+, EPOC X, and Insight headsets.
+---
+
+## Notes
+
+- **XCharts and Emotiv SDK are required for full functionality.**
+- Some vendor assets may need to be downloaded individually due to licensing.
+- Parts of the project may be intended for desktop use; for mobile, review dependencies/plugins.
+- If XCharts does not appear in your assets, follow “Setup” above to install it.
+
+---
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE.md](https://github.com/Emotiv/cortex-v2-example/blob/master/LICENSE) file for details.
+See LICENSE file if present.  
+Third-party plugins (Emotiv SDK, XCharts, etc.) are subject to their own licensing terms.
+
+---
+
+**Project developed with Unity 6, using Emotiv SDK and XCharts for live EEG visualization.**
